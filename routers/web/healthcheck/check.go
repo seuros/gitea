@@ -71,15 +71,31 @@ func Check(w http.ResponseWriter, r *http.Request) {
 		Checks:      make(checks),
 	}
 
-	statuses := make([]status, 0)
-	if setting.InstallLock {
-		statuses = append(statuses, checkDatabase(r.Context(), rsp.Checks))
-		statuses = append(statuses, checkCache(rsp.Checks))
-	}
-	for _, s := range statuses {
-		if s != pass {
-			rsp.Status = fail
-			break
+	// During initialization or migration, return pass with status info
+	if IsInitializing() {
+		rsp.Checks["startup"] = []componentStatus{{
+			Status: pass,
+			Time:   getCheckTime(),
+			Output: "Application is initializing",
+		}}
+	} else if IsMigrating() {
+		rsp.Checks["migration"] = []componentStatus{{
+			Status: pass,
+			Time:   getCheckTime(),
+			Output: "Database migration in progress",
+		}}
+	} else {
+		// Normal operation - check components
+		statuses := make([]status, 0)
+		if setting.InstallLock {
+			statuses = append(statuses, checkDatabase(r.Context(), rsp.Checks))
+			statuses = append(statuses, checkCache(rsp.Checks))
+		}
+		for _, s := range statuses {
+			if s != pass {
+				rsp.Status = fail
+				break
+			}
 		}
 	}
 

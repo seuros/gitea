@@ -35,6 +35,7 @@ import (
 	"code.gitea.io/gitea/routers/common"
 	"code.gitea.io/gitea/routers/private"
 	web_routers "code.gitea.io/gitea/routers/web"
+	"code.gitea.io/gitea/routers/web/healthcheck"
 	actions_service "code.gitea.io/gitea/services/actions"
 	asymkey_service "code.gitea.io/gitea/services/asymkey"
 	"code.gitea.io/gitea/services/auth"
@@ -114,6 +115,10 @@ func InitWebInstallPage(ctx context.Context) {
 
 // InitWebInstalled is for the global configuration of an installed instance
 func InitWebInstalled(ctx context.Context) {
+	// Set initialization flag at the start
+	healthcheck.SetInitializing(true)
+	defer healthcheck.SetInitializing(false)
+
 	mustInit(git.InitFull)
 	log.Info("Git version: %s (home: %s)", git.DefaultFeatures().VersionInfo(), gitcmd.HomeDir())
 	if !git.DefaultFeatures().SupportHashSha256 {
@@ -142,7 +147,10 @@ func InitWebInstalled(ctx context.Context) {
 		log.Fatal("SQLite3 support is disabled, but it is used for database setting. Please get or build a Gitea release with SQLite3 support.")
 	}
 
+	// Set migration flag before DB initialization
+	healthcheck.SetMigrating(true)
 	mustInitCtx(ctx, common.InitDBEngine)
+	healthcheck.SetMigrating(false)
 	log.Info("ORM engine initialization successful!")
 	mustInit(system.Init)
 	mustInitCtx(ctx, oauth2.Init)
